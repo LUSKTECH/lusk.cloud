@@ -27,27 +27,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check-secrets:
-    name: Check Secrets
-    runs-on: ubuntu-latest
-    outputs:
-      has-sonar: ${{ steps.sonar-check.outputs.defined }}
-    steps:
-      - name: Check SONAR_TOKEN
-        id: sonar-check
-        shell: bash
-        run: |
-          if [ "${{ secrets.SONAR_TOKEN }}" != '' ]; then
-            echo "defined=true" >> $GITHUB_OUTPUT
-          else
-            echo "defined=false" >> $GITHUB_OUTPUT
-          fi
-
   sonarqube:
     name: SonarQube Scan
-    needs: [check-secrets]
-    if: needs.check-secrets.outputs.has-sonar == 'true'
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,15 +49,8 @@ jobs:
 
       - run: npm run test:coverage
 
+      - name: Authenticate to SonarQube Cloud
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v8
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
-  sonarqube-skip-notice:
-    name: SonarQube Skip Notice
-    needs: [check-secrets]
-    if: needs.check-secrets.outputs.has-sonar != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "::notice::SonarQube analysis skipped — SONAR_TOKEN secret is not configured."
